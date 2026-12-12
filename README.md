@@ -1,2 +1,3 @@
 # Website
-Make a website to learn how oto amke one
+Make a website to learn how to make one
+-i found a youtube toutrail and i am going to follow that
