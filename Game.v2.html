@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Sleigh Snatcher - Stage 1</title>
+  <style>
+    body { margin: 0; background: #111; display: flex; justify-content: center; }
+    canvas { background: #1b2a4a; display: block; cursor: crosshair; }
+  </style>
+</head>
+<body>
+  <canvas id="game" width="480" height="640"></canvas>
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+
+    // You stand on a rooftop and fire a grappling hook at the passing sleigh.
+    const player = { x: 240, y: 590, speed: 4 };
+    const keys = {}; // which keys are held down right now
+    window.addEventListener("keydown", e => { keys[e.key] = true; });
+    window.addEventListener("keyup", e => { keys[e.key] = false; });
+
+    // Sleigh flies across the top carrying a row of gifts.
+    const sleigh = { x: -120, y: 80, w: 120, h: 30, speed: 2.5 };
+    let gifts = []; // positions are offsets from the sleigh's left edge
+    function loadSleigh() {
+      gifts = [{ off: 10 }, { off: 50 }, { off: 90 }];
+    }
+    loadSleigh();
+
+    // One hook at a time: it flies out, then returns (maybe carrying a gift).
+    const hook = { active: false, x: 0, y: 0, vx: 0, vy: 0, returning: false, carrying: false };
+    const HOOK_SPEED = 9;
+
+    let score = 0;
+    let best = Number(localStorage.getItem("sleighBest")) || 0; // remembered between visits
+    let mouse = { x: 240, y: 0 };
+
+    canvas.addEventListener("mousemove", e => {
+      const r = canvas.getBoundingClientRect();
+      mouse.x = e.clientX - r.left;
+      mouse.y = e.clientY - r.top;
+    });
+
+    canvas.addEventListener("mousedown", () => {
+      if (hook.active) return;
+      const dx = mouse.x - player.x, dy = mouse.y - player.y;
+      const len = Math.hypot(dx, dy) || 1;
+      hook.active = true;
+      hook.returning = false;
+      hook.carrying = false;
+      hook.x = player.x;
+      hook.y = player.y;
+      hook.vx = dx / len * HOOK_SPEED;
+      hook.vy = dy / len * HOOK_SPEED;
+    });
+
+    function update() {
+      // Move the player along the rooftop with arrow keys or A/D.
+      if (keys["ArrowLeft"] || keys["a"] || keys["A"]) player.x -= player.speed;
+      if (keys["ArrowRight"] || keys["d"] || keys["D"]) player.x += player.speed;
+      player.x = Math.max(15, Math.min(canvas.width - 15, player.x));
+
+      // Sleigh crosses the screen, then wraps around with a fresh load of gifts.
+      sleigh.x += sleigh.speed;
+      if (sleigh.x > canvas.width) {
+        sleigh.x = -sleigh.w;
+        loadSleigh();
+      }
+
+      if (!hook.active) return;
+
+      if (!hook.returning) {
+        hook.x += hook.vx;
+        hook.y += hook.vy;
+
+        // Did the hook tip hit a gift on the sleigh?
+        for (let i = 0; i < gifts.length; i++) {
+          const gx = sleigh.x + gifts[i].off, gy = sleigh.y - 20;
+          if (hook.x > gx && hook.x < gx + 20 && hook.y > gy && hook.y < gy + 20) {
+            gifts.splice(i, 1);
+            hook.carrying = true;
+            hook.returning = true;
+            break;
+          }
+        }
+
+        // Missed and left the screen: reel back empty.
+        if (hook.x < 0 || hook.x > canvas.width || hook.y < 0 || hook.y > canvas.height) hook.returning = true;
+      } else {
+        // Pull the hook straight back to the player.
+        const dx = player.x - hook.x, dy = player.y - hook.y;
+        const len = Math.hypot(dx, dy);
+        if (len < HOOK_SPEED) {
+          if (hook.carrying) {
+            score++;
+            if (score > best) { best = score; localStorage.setItem("sleighBest", best); }
+          }
+          hook.active = false;
+        } else {
+          hook.x += dx / len * HOOK_SPEED;
+          hook.y += dy / len * HOOK_SPEED;
+        }
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Rooftop
+      ctx.fillStyle = "#333";
+      ctx.fillRect(0, 600, canvas.width, 40);
+
+      // Sleigh and its gifts
+      ctx.fillStyle = "#c0392b";
+      ctx.fillRect(sleigh.x, sleigh.y, sleigh.w, sleigh.h);
+      ctx.fillStyle = "#f1c40f";
+      for (const g of gifts) ctx.fillRect(sleigh.x + g.off, sleigh.y - 20, 20, 20);
+
+      // Rope and hook
+      if (hook.active) {
+        ctx.strokeStyle = "#ddd";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(player.x, player.y);
+        ctx.lineTo(hook.x, hook.y);
+        ctx.stroke();
+        ctx.fillStyle = hook.carrying ? "#f1c40f" : "#ddd";
+        ctx.fillRect(hook.x - 5, hook.y - 5, 10, 10);
+      } else {
+        // Aim line while idle
+        ctx.strokeStyle = "rgba(255,255,255,0.2)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(player.x, player.y);
+        ctx.lineTo(mouse.x, mouse.y);
+        ctx.stroke();
+      }
+
+      // Player
+      ctx.fillStyle = "#2ecc71";
+      ctx.fillRect(player.x - 15, player.y - 10, 30, 30);
+
+      // Score
+      ctx.fillStyle = "#fff";
+      ctx.font = "20px sans-serif";
+      ctx.fillText("Gifts snatched: " + score + "   Best: " + best, 10, 25);
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+    loop();
+  </script>
+</body>
+</html>
